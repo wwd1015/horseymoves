@@ -1,28 +1,29 @@
 import { Stage, Layer, Rect, Text, Group } from 'react-konva';
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { Board } from './Board';
-import { Knight } from './Knight';
+import { Piece } from './Piece';
 import { MoveIndicators } from './MoveIndicators';
 import { Star } from './Star';
 import { HintPath } from './HintPath';
 import { Celebration } from './Celebration';
+import { UnlockCelebration } from './UnlockCelebration';
 import { Collectible } from './Collectible';
 import { Pet } from './Pet';
 import { TurnBanner } from './TurnBanner';
 import { PlayerSelect } from './PlayerSelect';
-import { getValidMoves, isValidMove, findShortestPath, posEqual } from '../logic/knightMoves';
-import type { Position } from '../logic/knightMoves';
-import { generatePuzzleSet, generateSinglePuzzle } from '../logic/puzzleGenerator';
+import { getValidMoves, isValidMove, findShortestPath, posEqual } from '../logic/pieces';
+import type { Position, PieceType } from '../logic/pieces';
+import { generatePuzzleSet } from '../logic/puzzleGenerator';
 import type { GeneratedPuzzle } from '../logic/puzzleGenerator';
-import { INITIAL_STATE, loadPetProgress, savePetProgress } from '../state/gameState';
-import type { GameState, PlayerMode } from '../state/gameState';
-import { BOARD_SIZE, BOARD_PX, SQUARE_SIZE, COLORS, PET_THRESHOLDS } from '../constants';
+import { INITIAL_STATE, loadProgress, saveProgress, checkUnlock } from '../state/gameState';
+import type { GameState, PlayerMode, SavedProgress } from '../state/gameState';
+import { BOARD_SIZE, BOARD_PX, COLORS, PET_THRESHOLDS } from '../constants';
 import {
   playMoveSound, playBounceSound, playCelebrationSound,
   playTurnSwitchSound, playEggWiggleSound, playHatchSound, playPickupSound,
 } from '../audio/sounds';
 
-const PUZZLES_PER_SESSION = 8; // more puzzles per round now
+const PUZZLES_PER_SESSION = 8;
 
 function useWindowSize() {
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
@@ -34,7 +35,6 @@ function useWindowSize() {
   return size;
 }
 
-// Generate random collectible positions (not on the knight's square)
 function spawnCollectibles(knightPos: Position, count: number): { pos: Position; treat: number }[] {
   const items: { pos: Position; treat: number }[] = [];
   const used = new Set<string>();
@@ -54,18 +54,19 @@ function spawnCollectibles(knightPos: Position, count: number): { pos: Position;
 
 export function Game() {
   const { width: winW, height: winH } = useWindowSize();
-  const [state, setState] = useState<GameState>(() => {
-    const pet = loadPetProgress();
-    return { ...INITIAL_STATE, ...pet };
-  });
+
+  // Persistent progress
+  const [progress, setProgress] = useState<SavedProgress>(loadProgress);
+
+  const [state, setState] = useState<GameState>(() => ({
+    ...INITIAL_STATE,
+    totalPuzzlesCompleted: progress.totalPuzzlesCompleted,
+    petStage: progress.petStage,
+  }));
   const [dragging, setDragging] = useState(false);
   const [validMoves, setValidMoves] = useState<Position[]>([]);
   const [petWiggle, setPetWiggle] = useState(false);
-
-  // Dynamic puzzles
   const [puzzles, setPuzzles] = useState<GeneratedPuzzle[]>([]);
-
-  // Sandbox collectibles
   const [collectibles, setCollectibles] = useState<{ pos: Position; treat: number }[]>([]);
   const [sandboxScore, setSandboxScore] = useState(0);
 
@@ -83,60 +84,92 @@ export function Game() {
 
   const hintPath = useMemo(() => {
     if (!currentPuzzle || !state.showHint) return [];
-    return findShortestPath(state.knightPos, currentPuzzle.target);
-  }, [currentPuzzle, state.showHint, state.knightPos]);
+    return findShortestPath(state.knightPos, currentPuzzle.target, state.activePiece);
+  }, [currentPuzzle, state.showHint, state.knightPos, state.activePiece]);
+
+  // Helper to update progress and check for unlock
+  const updateProgress = useCallback((updater: (prev: SavedProgress) => SavedProgress) => {
+    setProgress(prev => {
+      const next = updater(prev);
+      saveProgress(next);
+      return next;
+    });
+  }, []);
 
   const handleDragStart = useCallback(() => {
     setDragging(true);
-    setValidMoves(getValidMoves(state.knightPos));
+    setValidMoves(getValidMoves(state.knightPos, state.activePiece));
     playPickupSound();
-  }, [state.knightPos]);
+  }, [state.knightPos, state.activePiece]);
 
   const handleDragEnd = useCallback((row: number, col: number) => {
     setDragging(false);
     setValidMoves([]);
     const target: Position = { row, col };
 
-    if (row < 0 || row > 7 || col < 0 || col > 7 || !isValidMove(state.knightPos, target)) {
+    if (row < 0 || row > 7 || col < 0 || col > 7 || !isValidMove(state.knightPos, target, state.activePiece)) {
       playBounceSound();
       return;
     }
 
     playMoveSound();
 
-    // Sandbox: check if we landed on a collectible
+    // Sandbox: check collectible
     if (state.mode === 'sandbox') {
       const hitIndex = collectibles.findIndex(c => posEqual(c.pos, target));
       if (hitIndex >= 0) {
         playCelebrationSound();
-        setSandboxScore(prev => prev + 1);
+        const newSandboxScore = sandboxScore + 1;
+        setSandboxScore(newSandboxScore);
         setCollectibles(prev => {
           const next = prev.filter((_, i) => i !== hitIndex);
-          // Spawn a new one to replace it
           const used = new Set(next.map(c => `${c.pos.row},${c.pos.col}`));
           used.add(`${target.row},${target.col}`);
           let newPos: Position;
           do {
-            newPos = {
-              row: Math.floor(Math.random() * BOARD_SIZE),
-              col: Math.floor(Math.random() * BOARD_SIZE),
-            };
+            newPos = { row: Math.floor(Math.random() * BOARD_SIZE), col: Math.floor(Math.random() * BOARD_SIZE) };
           } while (used.has(`${newPos.row},${newPos.col}`));
           return [...next, { pos: newPos, treat: Math.floor(Math.random() * 8) }];
         });
 
-        // Pet progress in sandbox too
+        // Update progress
+        updateProgress(prev => {
+          const pp = { ...(prev.pieceProgress[state.activePiece] || { cookiesCollected: 0, puzzlesCompleted: 0 }) };
+          pp.cookiesCollected++;
+          const next = {
+            ...prev,
+            totalPuzzlesCompleted: prev.totalPuzzlesCompleted + 1,
+            pieceProgress: { ...prev.pieceProgress, [state.activePiece]: pp },
+          };
+          // Pet evolution
+          const newPetStage = PET_THRESHOLDS.reduce((stage, threshold, i) =>
+            next.totalPuzzlesCompleted >= threshold ? i : stage, 0);
+          next.petStage = newPetStage;
+          return next;
+        });
+
         setState(prev => {
           const newTotal = prev.totalPuzzlesCompleted + 1;
           const newPetStage = PET_THRESHOLDS.reduce((stage, threshold, i) =>
             newTotal >= threshold ? i : stage, 0);
-          if (newPetStage > prev.petStage) {
-            setTimeout(() => playHatchSound(), 300);
-          } else {
-            setTimeout(() => playEggWiggleSound(), 200);
-          }
-          savePetProgress(newTotal, newPetStage);
-          return { ...prev, knightPos: target, totalPuzzlesCompleted: newTotal, petStage: newPetStage };
+          if (newPetStage > prev.petStage) setTimeout(() => playHatchSound(), 300);
+          else setTimeout(() => playEggWiggleSound(), 200);
+
+          // Check unlock
+          const updated = { ...progress };
+          const pp = { ...(updated.pieceProgress[state.activePiece] || { cookiesCollected: 0, puzzlesCompleted: 0 }) };
+          pp.cookiesCollected = (pp.cookiesCollected || 0) + 1;
+          updated.pieceProgress = { ...updated.pieceProgress, [state.activePiece]: pp };
+          updated.totalPuzzlesCompleted = newTotal;
+          const unlocked = checkUnlock(updated, state.activePiece);
+
+          return {
+            ...prev,
+            knightPos: target,
+            totalPuzzlesCompleted: newTotal,
+            petStage: newPetStage,
+            justUnlocked: unlocked,
+          };
         });
         setPetWiggle(true);
         setTimeout(() => setPetWiggle(false), 600);
@@ -147,13 +180,11 @@ export function Game() {
     setState(prev => {
       const next = { ...prev, knightPos: target, wrongAttempts: 0, showHint: false };
 
-      // Check puzzle completion
       if (prev.mode === 'puzzle' && currentPuzzle &&
           target.row === currentPuzzle.target.row && target.col === currentPuzzle.target.col) {
         next.celebrating = true;
         next.totalPuzzlesCompleted = prev.totalPuzzlesCompleted + 1;
 
-        // Update pet stage
         const newPetStage = PET_THRESHOLDS.reduce((stage, threshold, i) =>
           next.totalPuzzlesCompleted >= threshold ? i : stage, 0);
         if (newPetStage > prev.petStage) {
@@ -162,9 +193,19 @@ export function Game() {
         } else {
           setTimeout(() => playEggWiggleSound(), 300);
         }
-        savePetProgress(next.totalPuzzlesCompleted, next.petStage);
 
-        // Update current player's puzzle count
+        // Update progress
+        updateProgress(p => {
+          const pp = { ...(p.pieceProgress[prev.activePiece] || { cookiesCollected: 0, puzzlesCompleted: 0 }) };
+          pp.puzzlesCompleted++;
+          return {
+            ...p,
+            totalPuzzlesCompleted: next.totalPuzzlesCompleted,
+            petStage: newPetStage,
+            pieceProgress: { ...p.pieceProgress, [prev.activePiece]: pp },
+          };
+        });
+
         if (prev.players.length > 0) {
           next.players = [...prev.players];
           next.players[prev.currentPlayerIndex] = {
@@ -173,22 +214,18 @@ export function Game() {
           };
         }
       } else if (prev.mode === 'puzzle') {
-        // Wrong square in puzzle mode (valid knight move but not the target)
         const newAttempts = prev.wrongAttempts + 1;
         next.wrongAttempts = newAttempts;
-        if (newAttempts >= 5) {
-          next.showHint = true;
-        }
+        if (newAttempts >= 5) next.showHint = true;
       }
 
       return next;
     });
 
-    // Celebration sound for puzzle mode
     if (currentPuzzle && row === currentPuzzle.target.row && col === currentPuzzle.target.col) {
       playCelebrationSound();
     }
-  }, [state.knightPos, state.mode, currentPuzzle, collectibles]);
+  }, [state.knightPos, state.mode, state.activePiece, currentPuzzle, collectibles, sandboxScore, progress, updateProgress]);
 
   const handleCelebrationComplete = useCallback(() => {
     setState(prev => {
@@ -196,15 +233,19 @@ export function Game() {
       const nextPuzzleIndex = prev.currentPuzzleIndex + 1;
 
       if (nextPuzzleIndex >= puzzles.length) {
-        // All puzzles done — generate a fresh set and continue
-        const newPuzzles = generatePuzzleSet(PUZZLES_PER_SESSION);
+        // Check unlock at end of round
+        const unlocked = checkUnlock(progress, prev.activePiece);
+        if (unlocked) {
+          next.justUnlocked = unlocked;
+        }
+
+        const newPuzzles = generatePuzzleSet(PUZZLES_PER_SESSION, prev.activePiece);
         setPuzzles(newPuzzles);
         next.currentPuzzleIndex = 0;
         next.knightPos = newPuzzles[0].start;
         next.wrongAttempts = 0;
         next.showHint = false;
 
-        // Still switch turns in duo
         if (prev.playerMode === 'duo' && prev.players.length === 2) {
           next.switchingTurns = true;
           next.currentPlayerIndex = prev.currentPlayerIndex === 0 ? 1 : 0;
@@ -213,63 +254,75 @@ export function Game() {
         return next;
       }
 
-      // Duo mode — switch turns
       if (prev.playerMode === 'duo' && prev.players.length === 2) {
         next.switchingTurns = true;
         next.currentPlayerIndex = prev.currentPlayerIndex === 0 ? 1 : 0;
         playTurnSwitchSound();
       }
 
-      // Next puzzle
       next.currentPuzzleIndex = nextPuzzleIndex;
       next.knightPos = puzzles[nextPuzzleIndex].start;
       next.wrongAttempts = 0;
       next.showHint = false;
-
       return next;
     });
 
-    // Trigger pet wiggle
     setPetWiggle(true);
     setTimeout(() => setPetWiggle(false), 600);
-  }, [puzzles]);
+  }, [puzzles, progress]);
 
-  const handleStartGame = useCallback((mode: PlayerMode, avatarIndices: number[], gameMode: 'puzzle' | 'sandbox') => {
+  const handleUnlockDismiss = useCallback(() => {
+    setState(prev => {
+      if (prev.justUnlocked) {
+        // Add to unlocked pieces
+        setProgress(p => {
+          const next = {
+            ...p,
+            unlockedPieces: [...p.unlockedPieces, prev.justUnlocked!],
+          };
+          saveProgress(next);
+          return next;
+        });
+      }
+      return { ...prev, justUnlocked: null };
+    });
+  }, []);
+
+  const handleStartGame = useCallback((mode: PlayerMode, avatarIndices: number[], gameMode: 'puzzle' | 'sandbox', piece: PieceType) => {
     const players = avatarIndices.map(i => ({ avatarIndex: i, puzzlesCompleted: 0 }));
-    const pet = loadPetProgress();
+    const prog = loadProgress();
+    setProgress(prog);
 
     if (gameMode === 'sandbox') {
       const startPos: Position = { row: 4, col: 3 };
-      const items = spawnCollectibles(startPos, 5);
-      setCollectibles(items);
+      setCollectibles(spawnCollectibles(startPos, 5));
       setSandboxScore(0);
       setState({
         ...INITIAL_STATE,
         mode: 'sandbox',
         playerMode: mode,
         players,
-        currentPlayerIndex: 0,
+        activePiece: piece,
         knightPos: startPos,
-        totalPuzzlesCompleted: pet.totalPuzzlesCompleted,
-        petStage: pet.petStage,
+        totalPuzzlesCompleted: prog.totalPuzzlesCompleted,
+        petStage: prog.petStage,
       });
     } else {
-      const newPuzzles = generatePuzzleSet(PUZZLES_PER_SESSION);
+      const newPuzzles = generatePuzzleSet(PUZZLES_PER_SESSION, piece);
       setPuzzles(newPuzzles);
       setState({
         ...INITIAL_STATE,
         mode: 'puzzle',
         playerMode: mode,
         players,
-        currentPlayerIndex: 0,
+        activePiece: piece,
         knightPos: newPuzzles[0].start,
-        totalPuzzlesCompleted: pet.totalPuzzlesCompleted,
-        petStage: pet.petStage,
+        totalPuzzlesCompleted: prog.totalPuzzlesCompleted,
+        petStage: prog.petStage,
       });
     }
   }, []);
 
-  // Turn switch overlay auto-dismiss
   useEffect(() => {
     if (state.switchingTurns) {
       const timer = setTimeout(() => {
@@ -281,19 +334,18 @@ export function Game() {
 
   return (
     <Stage width={stageWidth} height={stageHeight}>
-      <Layer scaleX={1} scaleY={1}>
-        {/* Background */}
+      <Layer>
         <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill={COLORS.background} />
 
         {state.mode === 'menu' || state.mode === 'player-select' ? (
           <PlayerSelect
             stageWidth={stageWidth}
             stageHeight={stageHeight}
+            unlockedPieces={progress.unlockedPieces}
             onStart={handleStartGame}
           />
         ) : (
           <Group scaleX={scale} scaleY={scale}>
-            {/* Turn banner for duo mode */}
             {state.playerMode === 'duo' && state.mode === 'puzzle' && (
               <TurnBanner
                 players={state.players}
@@ -303,18 +355,15 @@ export function Game() {
               />
             )}
 
-            {/* Sandbox score */}
             {state.mode === 'sandbox' && (
               <Group x={20 / scale} y={20 / scale}>
                 <Text text={`🍪 ${sandboxScore}`} fontSize={28} listening={false} />
               </Group>
             )}
 
-            {/* Board */}
             <Board offsetX={boardOffsetX} offsetY={boardOffsetY} />
 
-            {/* Sandbox collectibles */}
-            {state.mode === 'sandbox' && collectibles.map((c, i) => (
+            {state.mode === 'sandbox' && collectibles.map((c) => (
               <Collectible
                 key={`${c.pos.row}-${c.pos.col}-${c.treat}`}
                 pos={c.pos}
@@ -324,24 +373,21 @@ export function Game() {
               />
             ))}
 
-            {/* Star target in puzzle mode */}
             {currentPuzzle && !state.celebrating && (
               <Star pos={currentPuzzle.target} offsetX={boardOffsetX} offsetY={boardOffsetY} />
             )}
 
-            {/* Hint path */}
             {state.showHint && hintPath.length > 0 && (
               <HintPath path={hintPath} offsetX={boardOffsetX} offsetY={boardOffsetY} />
             )}
 
-            {/* Valid move indicators */}
             {dragging && (
               <MoveIndicators validMoves={validMoves} offsetX={boardOffsetX} offsetY={boardOffsetY} />
             )}
 
-            {/* Knight */}
             {!state.celebrating && (
-              <Knight
+              <Piece
+                piece={state.activePiece}
                 pos={state.knightPos}
                 offsetX={boardOffsetX}
                 offsetY={boardOffsetY}
@@ -350,7 +396,6 @@ export function Game() {
               />
             )}
 
-            {/* Pet */}
             <Pet
               stage={state.petStage}
               x={(stageWidth / scale) - 70}
@@ -358,7 +403,6 @@ export function Game() {
               wiggle={petWiggle}
             />
 
-            {/* Puzzle progress dots */}
             {state.mode === 'puzzle' && puzzles.length > 0 && (
               <Group x={boardOffsetX} y={boardOffsetY + BOARD_PX + 15}>
                 {puzzles.map((_, i) => (
@@ -376,7 +420,7 @@ export function Game() {
               </Group>
             )}
 
-            {/* Back to menu button */}
+            {/* Back to menu */}
             <Group
               x={boardOffsetX - 5}
               y={boardOffsetY + BOARD_PX + 40}
@@ -389,7 +433,6 @@ export function Game() {
           </Group>
         )}
 
-        {/* Celebration overlay */}
         {state.celebrating && (
           <Celebration
             stageWidth={stageWidth}
@@ -398,14 +441,9 @@ export function Game() {
           />
         )}
 
-        {/* Turn switch overlay */}
         {state.switchingTurns && state.players.length >= 2 && (
           <Group>
-            <Rect
-              x={0} y={0}
-              width={stageWidth} height={stageHeight}
-              fill="rgba(0,0,0,0.3)"
-            />
+            <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill="rgba(0,0,0,0.3)" />
             <Text
               text={`${['🦋','🌟','🐱','🐰'][state.players[state.currentPlayerIndex].avatarIndex]}`}
               fontSize={80}
@@ -414,6 +452,15 @@ export function Game() {
               listening={false}
             />
           </Group>
+        )}
+
+        {state.justUnlocked && (
+          <UnlockCelebration
+            piece={state.justUnlocked}
+            stageWidth={stageWidth}
+            stageHeight={stageHeight}
+            onComplete={handleUnlockDismiss}
+          />
         )}
       </Layer>
     </Stage>

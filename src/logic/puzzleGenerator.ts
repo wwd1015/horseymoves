@@ -1,11 +1,11 @@
-import { getValidMoves, findShortestPath } from './knightMoves';
-import type { Position } from './knightMoves';
+import { getValidMoves, findShortestPath } from './pieces';
+import type { Position, PieceType } from './pieces';
 import { BOARD_SIZE } from '../constants';
 
 export interface GeneratedPuzzle {
   start: Position;
   target: Position;
-  difficulty: number; // minimum moves to solve
+  difficulty: number;
 }
 
 function randomPos(): Position {
@@ -15,21 +15,27 @@ function randomPos(): Position {
   };
 }
 
-function generatePuzzleOfDifficulty(difficulty: number, maxAttempts = 50): GeneratedPuzzle | null {
+function generatePuzzleOfDifficulty(
+  difficulty: number,
+  piece: PieceType,
+  maxAttempts = 80,
+): GeneratedPuzzle | null {
   for (let i = 0; i < maxAttempts; i++) {
     const start = randomPos();
-    // Walk random valid moves to find a target at exact distance
     let current = start;
+
+    // Walk random valid moves to find a target at desired distance
     for (let step = 0; step < difficulty; step++) {
-      const moves = getValidMoves(current);
+      const moves = getValidMoves(current, piece);
+      if (moves.length === 0) break;
       current = moves[Math.floor(Math.random() * moves.length)];
     }
-    const target = current;
 
-    // Verify the shortest path is exactly the desired difficulty
-    // (random walk might loop back, making it closer)
+    const target = current;
     if (start.row === target.row && start.col === target.col) continue;
-    const path = findShortestPath(start, target);
+
+    // Verify shortest path is exactly the desired difficulty
+    const path = findShortestPath(start, target, piece);
     if (path.length - 1 === difficulty) {
       return { start, target, difficulty };
     }
@@ -37,34 +43,33 @@ function generatePuzzleOfDifficulty(difficulty: number, maxAttempts = 50): Gener
   return null;
 }
 
-// Generate a sequence of puzzles with increasing difficulty
-// Pattern: 1, 1, 2, 2, 3, 3, 4, 4, ... (two of each difficulty)
-export function generatePuzzleSet(count: number): GeneratedPuzzle[] {
+// Max difficulty varies by piece (sliding pieces reach anywhere in fewer moves)
+function maxDifficulty(piece: PieceType): number {
+  switch (piece) {
+    case 'knight': return 4;
+    case 'rook': return 3;   // 2 moves reaches almost anywhere
+    case 'bishop': return 3;
+    case 'queen': return 2;  // queen reaches anywhere in 1-2 moves
+    case 'king': return 6;   // king is slow
+  }
+}
+
+export function generatePuzzleSet(count: number, piece: PieceType): GeneratedPuzzle[] {
   const puzzles: GeneratedPuzzle[] = [];
+  const maxDiff = maxDifficulty(piece);
   let difficulty = 1;
   let countAtDifficulty = 0;
 
   while (puzzles.length < count) {
-    const puzzle = generatePuzzleOfDifficulty(difficulty);
+    const puzzle = generatePuzzleOfDifficulty(difficulty, piece);
     if (puzzle) {
       puzzles.push(puzzle);
       countAtDifficulty++;
-      if (countAtDifficulty >= 2 && difficulty < 4) {
+      if (countAtDifficulty >= 2 && difficulty < maxDiff) {
         difficulty++;
         countAtDifficulty = 0;
       }
     }
   }
-
   return puzzles;
-}
-
-// Generate a single puzzle at a given difficulty
-export function generateSinglePuzzle(difficulty: number): GeneratedPuzzle {
-  const clampedDiff = Math.max(1, Math.min(4, difficulty));
-  // Keep trying until we get one
-  while (true) {
-    const puzzle = generatePuzzleOfDifficulty(clampedDiff);
-    if (puzzle) return puzzle;
-  }
 }

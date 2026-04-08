@@ -1,6 +1,6 @@
 import { Group, Text } from 'react-konva';
 import { SQUARE_SIZE } from '../constants';
-import type { Position } from '../logic/knightMoves';
+import type { Position } from '../logic/pieces';
 import { useEffect, useState } from 'react';
 
 const TREATS = ['🍎', '🍪', '🍬', '🧁', '🍓', '🌈', '🍕', '🍩'];

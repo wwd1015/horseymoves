@@ -1,10 +1,12 @@
 import { Group, Rect, Text } from 'react-konva';
 import { SQUARE_SIZE } from '../constants';
-import type { Position } from '../logic/knightMoves';
+import { PIECE_INFO } from '../logic/pieces';
+import type { Position, PieceType } from '../logic/pieces';
 import { useRef, useEffect } from 'react';
 import Konva from 'konva';
 
-interface KnightProps {
+interface PieceProps {
+  piece: PieceType;
   pos: Position;
   offsetX: number;
   offsetY: number;
@@ -12,12 +14,12 @@ interface KnightProps {
   onDragEnd: (targetRow: number, targetCol: number) => void;
 }
 
-export function Knight({ pos, offsetX, offsetY, onDragStart, onDragEnd }: KnightProps) {
+export function Piece({ piece, pos, offsetX, offsetY, onDragStart, onDragEnd }: PieceProps) {
   const groupRef = useRef<Konva.Group>(null);
   const targetX = offsetX + pos.col * SQUARE_SIZE;
   const targetY = offsetY + pos.row * SQUARE_SIZE;
+  const { emoji } = PIECE_INFO[piece];
 
-  // Sync position whenever pos changes (e.g. after valid move or new puzzle)
   useEffect(() => {
     if (groupRef.current) {
       groupRef.current.to({
@@ -29,7 +31,6 @@ export function Knight({ pos, offsetX, offsetY, onDragStart, onDragEnd }: Knight
     }
   }, [targetX, targetY]);
 
-  // Set initial position immediately
   useEffect(() => {
     if (groupRef.current) {
       groupRef.current.x(targetX);
@@ -43,33 +44,20 @@ export function Knight({ pos, offsetX, offsetY, onDragStart, onDragEnd }: Knight
       x={targetX}
       y={targetY}
       draggable
-      onDragStart={() => {
-        onDragStart();
-      }}
+      onDragStart={() => onDragStart()}
       onDragEnd={(e) => {
         const dropX = e.target.x() - offsetX;
         const dropY = e.target.y() - offsetY;
-
-        // Snap: find nearest square from the center of where the piece was dropped
         const col = Math.round((dropX + SQUARE_SIZE / 2) / SQUARE_SIZE - 0.5);
         const row = Math.round((dropY + SQUARE_SIZE / 2) / SQUARE_SIZE - 0.5);
-
-        // Always reset Konva node position back to current logical position first
-        // This prevents Konva's internal state from getting out of sync
         e.target.x(targetX);
         e.target.y(targetY);
-
         onDragEnd(row, col);
       }}
     >
-      {/* Invisible hit area for reliable drag detection */}
-      <Rect
-        width={SQUARE_SIZE}
-        height={SQUARE_SIZE}
-        fill="transparent"
-      />
+      <Rect width={SQUARE_SIZE} height={SQUARE_SIZE} fill="transparent" />
       <Text
-        text="🐴"
+        text={emoji}
         fontSize={SQUARE_SIZE * 0.7}
         x={SQUARE_SIZE * 0.12}
         y={SQUARE_SIZE * 0.1}

@@ -1,5 +1,5 @@
 import { Circle, Group } from 'react-konva';
-import type { Position } from '../logic/knightMoves';
+import type { Position } from '../logic/pieces';
 import { SQUARE_SIZE, COLORS } from '../constants';
 import { useEffect, useState } from 'react';
 

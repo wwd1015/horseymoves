@@ -1,4 +1,5 @@
-import type { Position } from '../logic/knightMoves';
+import type { Position, PieceType } from '../logic/pieces';
+import { PIECE_ORDER, UNLOCK_COOKIES, UNLOCK_PUZZLES } from '../logic/pieces';
 
 export type GameMode = 'menu' | 'player-select' | 'puzzle' | 'sandbox';
 export type PlayerMode = 'solo' | 'duo';
@@ -8,19 +9,26 @@ export interface Player {
   puzzlesCompleted: number;
 }
 
+export interface PieceProgress {
+  cookiesCollected: number;
+  puzzlesCompleted: number;
+}
+
 export interface GameState {
   mode: GameMode;
   playerMode: PlayerMode;
   players: Player[];
   currentPlayerIndex: number;
   currentPuzzleIndex: number;
+  activePiece: PieceType;
   knightPos: Position;
   wrongAttempts: number;
   showHint: boolean;
-  totalPuzzlesCompleted: number; // for pet evolution
-  petStage: number; // 0=egg, 1=baby, 2=grown
+  totalPuzzlesCompleted: number;
+  petStage: number;
   celebrating: boolean;
   switchingTurns: boolean;
+  justUnlocked: PieceType | null; // set when a new piece is unlocked
 }
 
 export const INITIAL_STATE: GameState = {
@@ -29,6 +37,7 @@ export const INITIAL_STATE: GameState = {
   players: [],
   currentPlayerIndex: 0,
   currentPuzzleIndex: 0,
+  activePiece: 'knight',
   knightPos: { row: 4, col: 3 },
   wrongAttempts: 0,
   showHint: false,
@@ -36,20 +45,61 @@ export const INITIAL_STATE: GameState = {
   petStage: 0,
   celebrating: false,
   switchingTurns: false,
+  justUnlocked: null,
 };
 
-// Load pet progress from localStorage
-export function loadPetProgress(): { totalPuzzlesCompleted: number; petStage: number } {
-  try {
-    const saved = localStorage.getItem('horseymoves-pet');
-    if (saved) return JSON.parse(saved);
-  } catch { /* ignore */ }
-  return { totalPuzzlesCompleted: 0, petStage: 0 };
+// --- Persistence ---
+
+export interface SavedProgress {
+  totalPuzzlesCompleted: number;
+  petStage: number;
+  pieceProgress: Record<string, PieceProgress>;
+  unlockedPieces: PieceType[];
 }
 
-// Save pet progress to localStorage
-export function savePetProgress(totalPuzzlesCompleted: number, petStage: number) {
+const STORAGE_KEY = 'horseymoves-progress';
+
+export function loadProgress(): SavedProgress {
   try {
-    localStorage.setItem('horseymoves-pet', JSON.stringify({ totalPuzzlesCompleted, petStage }));
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // Ensure knight is always unlocked
+      if (!parsed.unlockedPieces?.includes('knight')) {
+        parsed.unlockedPieces = ['knight', ...(parsed.unlockedPieces || [])];
+      }
+      return parsed;
+    }
   } catch { /* ignore */ }
+  return {
+    totalPuzzlesCompleted: 0,
+    petStage: 0,
+    pieceProgress: { knight: { cookiesCollected: 0, puzzlesCompleted: 0 } },
+    unlockedPieces: ['knight'],
+  };
+}
+
+export function saveProgress(progress: SavedProgress) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch { /* ignore */ }
+}
+
+// Check if a new piece should be unlocked based on current piece progress
+export function checkUnlock(
+  progress: SavedProgress,
+  currentPiece: PieceType,
+): PieceType | null {
+  const currentIndex = PIECE_ORDER.indexOf(currentPiece);
+  const nextPiece = PIECE_ORDER[currentIndex + 1];
+  if (!nextPiece) return null; // all pieces unlocked
+  if (progress.unlockedPieces.includes(nextPiece)) return null; // already unlocked
+
+  const pp = progress.pieceProgress[currentPiece];
+  if (!pp) return null;
+
+  if (pp.cookiesCollected >= UNLOCK_COOKIES || pp.puzzlesCompleted >= UNLOCK_PUZZLES) {
+    return nextPiece;
+  }
+  return null;
 }
