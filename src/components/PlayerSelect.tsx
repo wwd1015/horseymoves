@@ -5,45 +5,77 @@ import { useState } from 'react';
 interface PlayerSelectProps {
   stageWidth: number;
   stageHeight: number;
-  onStart: (mode: 'solo' | 'duo', avatarIndices: number[]) => void;
+  onStart: (mode: 'solo' | 'duo', avatarIndices: number[], gameMode: 'puzzle' | 'sandbox') => void;
 }
 
 export function PlayerSelect({ stageWidth, stageHeight, onStart }: PlayerSelectProps) {
+  const [step, setStep] = useState<'mode' | 'avatar-solo' | 'avatar-duo'>('mode');
   const [selected, setSelected] = useState<number[]>([]);
 
-  const handleAvatarTap = (index: number) => {
-    setSelected(prev => {
-      if (prev.includes(index)) return prev.filter(i => i !== index);
-      if (prev.length >= 2) return [prev[1], index]; // replace oldest
-      return [...prev, index];
-    });
-  };
-
   const centerX = stageWidth / 2;
+  const btnW = 160;
+  const btnH = 100;
+
+  // Step 1: Choose player count
+  if (step === 'mode') {
+    return (
+      <Group>
+        <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill={COLORS.background} />
+        <Text text="🐴" fontSize={80} x={centerX - 40} y={stageHeight * 0.06} listening={false} />
+
+        {/* Solo */}
+        <Group x={centerX - btnW / 2} y={stageHeight * 0.28}
+          onTap={() => setStep('avatar-solo')} onClick={() => setStep('avatar-solo')}>
+          <Rect width={btnW} height={btnH} fill={COLORS.player1} cornerRadius={24}
+            shadowColor="rgba(0,0,0,0.12)" shadowBlur={10} shadowOffsetY={3} />
+          <Text text="🧒" fontSize={50} x={btnW / 2 - 25} y={22} listening={false} />
+        </Group>
+
+        {/* Duo */}
+        <Group x={centerX - btnW / 2} y={stageHeight * 0.50}
+          onTap={() => setStep('avatar-duo')} onClick={() => setStep('avatar-duo')}>
+          <Rect width={btnW} height={btnH} fill={COLORS.player2} cornerRadius={24}
+            shadowColor="rgba(0,0,0,0.12)" shadowBlur={10} shadowOffsetY={3} />
+          <Text text="🧒🧒" fontSize={50} x={btnW / 2 - 50} y={22} listening={false} />
+        </Group>
+      </Group>
+    );
+  }
+
+  // Step 2: Pick avatar(s)
+  const needCount = step === 'avatar-solo' ? 1 : 2;
   const avatarSize = 70;
   const avatarSpacing = 90;
   const startX = centerX - ((AVATARS.length - 1) * avatarSpacing) / 2;
 
+  const handleAvatarTap = (index: number) => {
+    setSelected(prev => {
+      if (prev.includes(index)) return prev.filter(i => i !== index);
+      if (prev.length >= needCount) return [...prev.slice(1), index];
+      return [...prev, index];
+    });
+  };
+
+  const canStart = selected.length >= needCount;
+  const playerMode = step === 'avatar-solo' ? 'solo' : 'duo' as const;
+
   return (
     <Group>
-      {/* Background */}
       <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill={COLORS.background} />
 
-      {/* Title — horse emoji instead of text */}
-      <Text
-        text="🐴"
-        fontSize={60}
-        x={centerX - 30}
-        y={stageHeight * 0.08}
-        listening={false}
-      />
+      {/* Back button */}
+      <Group x={20} y={20} onTap={() => { setStep('mode'); setSelected([]); }}
+        onClick={() => { setStep('mode'); setSelected([]); }}>
+        <Rect width={50} height={50} fill="rgba(0,0,0,0.08)" cornerRadius={25} />
+        <Text text="◀" fontSize={24} x={15} y={12} listening={false} />
+      </Group>
 
-      {/* "Who's playing?" — just show two hand emojis pointing down */}
+      {/* Header */}
       <Text
-        text="👇 👇"
+        text={step === 'avatar-solo' ? '🧒 👇' : '🧒🧒 👇👇'}
         fontSize={36}
-        x={centerX - 50}
-        y={stageHeight * 0.2}
+        x={centerX - (step === 'avatar-solo' ? 40 : 70)}
+        y={stageHeight * 0.06}
         listening={false}
       />
 
@@ -52,102 +84,50 @@ export function PlayerSelect({ stageWidth, stageHeight, onStart }: PlayerSelectP
         const isSelected = selected.includes(i);
         const selIndex = selected.indexOf(i);
         return (
-          <Group
-            key={i}
-            x={startX + i * avatarSpacing}
-            y={stageHeight * 0.35}
-            onTap={() => handleAvatarTap(i)}
-            onClick={() => handleAvatarTap(i)}
-          >
-            {/* Selection ring */}
-            <Circle
-              radius={avatarSize / 2 + 8}
+          <Group key={i} x={startX + i * avatarSpacing} y={stageHeight * 0.2}
+            onTap={() => handleAvatarTap(i)} onClick={() => handleAvatarTap(i)}>
+            <Circle radius={avatarSize / 2 + 8}
               fill={isSelected ? avatar.color : 'transparent'}
-              stroke={isSelected ? avatar.color : '#ddd'}
-              strokeWidth={3}
+              stroke={isSelected ? avatar.color : '#ddd'} strokeWidth={3}
               shadowColor={isSelected ? avatar.color : 'transparent'}
-              shadowBlur={isSelected ? 12 : 0}
-            />
-            {/* Avatar emoji */}
-            <Text
-              text={avatar.emoji}
-              fontSize={40}
-              offsetX={20}
-              offsetY={20}
-              listening={false}
-            />
-            {/* Player number indicator */}
-            {isSelected && (
-              <Text
-                text={`${selIndex + 1}`}
-                fontSize={18}
-                fontStyle="bold"
-                fill={COLORS.textDark}
-                x={-6}
-                y={avatarSize / 2 - 5}
-                listening={false}
-              />
+              shadowBlur={isSelected ? 12 : 0} />
+            <Text text={avatar.emoji} fontSize={40} offsetX={20} offsetY={20} listening={false} />
+            {isSelected && needCount === 2 && (
+              <Text text={`${selIndex + 1}`} fontSize={20} fontStyle="bold"
+                fill={COLORS.textDark} x={-7} y={avatarSize / 2} listening={false} />
             )}
           </Group>
         );
       })}
 
-      {/* Solo play button — one finger emoji */}
-      <Group
-        x={centerX - 100}
-        y={stageHeight * 0.6}
-        onTap={() => selected.length >= 1 && onStart('solo', [selected[0]])}
-        onClick={() => selected.length >= 1 && onStart('solo', [selected[0]])}
-      >
-        <Rect
-          width={90}
-          height={70}
-          fill={selected.length >= 1 ? COLORS.player1 : '#ddd'}
-          cornerRadius={20}
-          shadowColor="rgba(0,0,0,0.1)"
-          shadowBlur={6}
-          shadowOffsetY={2}
-        />
-        <Text text="☝️" fontSize={36} x={25} y={16} listening={false} />
-      </Group>
+      {/* Game mode buttons — Puzzle (⭐) and Sandbox (🍪) */}
+      {canStart && (
+        <Group>
+          {/* Puzzle mode button */}
+          <Group
+            x={centerX - btnW - 10}
+            y={stageHeight * 0.45}
+            onTap={() => onStart(playerMode, selected, 'puzzle')}
+            onClick={() => onStart(playerMode, selected, 'puzzle')}
+          >
+            <Rect width={btnW} height={btnH} fill="#FFE66D" cornerRadius={24}
+              shadowColor="rgba(0,0,0,0.12)" shadowBlur={10} shadowOffsetY={3} />
+            <Text text="⭐" fontSize={44} x={btnW / 2 - 22} y={26} listening={false} />
+          </Group>
 
-      {/* Duo play button — two finger emoji */}
-      <Group
-        x={centerX + 10}
-        y={stageHeight * 0.6}
-        onTap={() => selected.length >= 2 && onStart('duo', [selected[0], selected[1]])}
-        onClick={() => selected.length >= 2 && onStart('duo', [selected[0], selected[1]])}
-      >
-        <Rect
-          width={90}
-          height={70}
-          fill={selected.length >= 2 ? COLORS.player2 : '#ddd'}
-          cornerRadius={20}
-          shadowColor="rgba(0,0,0,0.1)"
-          shadowBlur={6}
-          shadowOffsetY={2}
-        />
-        <Text text="✌️" fontSize={36} x={25} y={16} listening={false} />
-      </Group>
-
-      {/* Sandbox play button — free explore mode */}
-      <Group
-        x={centerX - 45}
-        y={stageHeight * 0.78}
-        onTap={() => onStart('solo', selected.length > 0 ? [selected[0]] : [0])}
-        onClick={() => onStart('solo', selected.length > 0 ? [selected[0]] : [0])}
-      >
-        <Rect
-          width={90}
-          height={60}
-          fill={COLORS.darkSquare}
-          cornerRadius={20}
-          opacity={0.6}
-          shadowColor="rgba(0,0,0,0.1)"
-          shadowBlur={6}
-        />
-        <Text text="🐴" fontSize={30} x={28} y={14} listening={false} />
-      </Group>
+          {/* Sandbox mode button */}
+          <Group
+            x={centerX + 10}
+            y={stageHeight * 0.45}
+            onTap={() => onStart(playerMode, selected, 'sandbox')}
+            onClick={() => onStart(playerMode, selected, 'sandbox')}
+          >
+            <Rect width={btnW} height={btnH} fill="#A8E6CF" cornerRadius={24}
+              shadowColor="rgba(0,0,0,0.12)" shadowBlur={10} shadowOffsetY={3} />
+            <Text text="🍪" fontSize={44} x={btnW / 2 - 22} y={26} listening={false} />
+          </Group>
+        </Group>
+      )}
     </Group>
   );
 }

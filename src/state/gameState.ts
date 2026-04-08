@@ -1,6 +1,6 @@
 import type { Position } from '../logic/knightMoves';
 
-export type GameMode = 'menu' | 'player-select' | 'sandbox' | 'puzzle';
+export type GameMode = 'menu' | 'player-select' | 'puzzle' | 'sandbox';
 export type PlayerMode = 'solo' | 'duo';
 
 export interface Player {
