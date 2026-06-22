@@ -34,17 +34,17 @@ const KING_OFFSETS: [number, number][] = [
   [1, -1],  [1, 0],  [1, 1],
 ];
 
-function inBounds(row: number, col: number): boolean {
-  return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+function inBounds(row: number, col: number, size: number = BOARD_SIZE): boolean {
+  return row >= 0 && row < size && col >= 0 && col < size;
 }
 
 // Sliding moves (rook, bishop, queen) — move along directions until edge
-function getSlidingMoves(pos: Position, directions: [number, number][]): Position[] {
+function getSlidingMoves(pos: Position, directions: [number, number][], size: number): Position[] {
   const moves: Position[] = [];
   for (const [dr, dc] of directions) {
     let r = pos.row + dr;
     let c = pos.col + dc;
-    while (inBounds(r, c)) {
+    while (inBounds(r, c, size)) {
       moves.push({ row: r, col: c });
       r += dr;
       c += dc;
@@ -57,27 +57,27 @@ const ROOK_DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 const BISHOP_DIRS: [number, number][] = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const QUEEN_DIRS: [number, number][] = [...ROOK_DIRS, ...BISHOP_DIRS];
 
-export function getValidMoves(pos: Position, piece: PieceType): Position[] {
+export function getValidMoves(pos: Position, piece: PieceType, size: number = BOARD_SIZE): Position[] {
   switch (piece) {
     case 'knight':
       return KNIGHT_OFFSETS
         .map(([dr, dc]) => ({ row: pos.row + dr, col: pos.col + dc }))
-        .filter(p => inBounds(p.row, p.col));
+        .filter(p => inBounds(p.row, p.col, size));
     case 'rook':
-      return getSlidingMoves(pos, ROOK_DIRS);
+      return getSlidingMoves(pos, ROOK_DIRS, size);
     case 'bishop':
-      return getSlidingMoves(pos, BISHOP_DIRS);
+      return getSlidingMoves(pos, BISHOP_DIRS, size);
     case 'queen':
-      return getSlidingMoves(pos, QUEEN_DIRS);
+      return getSlidingMoves(pos, QUEEN_DIRS, size);
     case 'king':
       return KING_OFFSETS
         .map(([dr, dc]) => ({ row: pos.row + dr, col: pos.col + dc }))
-        .filter(p => inBounds(p.row, p.col));
+        .filter(p => inBounds(p.row, p.col, size));
   }
 }
 
-export function isValidMove(from: Position, to: Position, piece: PieceType): boolean {
-  return getValidMoves(from, piece).some(m => m.row === to.row && m.col === to.col);
+export function isValidMove(from: Position, to: Position, piece: PieceType, size: number = BOARD_SIZE): boolean {
+  return getValidMoves(from, piece, size).some(m => m.row === to.row && m.col === to.col);
 }
 
 export function posEqual(a: Position, b: Position): boolean {
@@ -85,7 +85,7 @@ export function posEqual(a: Position, b: Position): boolean {
 }
 
 // BFS shortest path (works for all pieces)
-export function findShortestPath(from: Position, to: Position, piece: PieceType): Position[] {
+export function findShortestPath(from: Position, to: Position, piece: PieceType, size: number = BOARD_SIZE): Position[] {
   if (posEqual(from, to)) return [from];
   const visited = new Set<string>();
   const queue: { pos: Position; path: Position[] }[] = [{ pos: from, path: [from] }];
@@ -93,7 +93,7 @@ export function findShortestPath(from: Position, to: Position, piece: PieceType)
 
   while (queue.length > 0) {
     const { pos, path } = queue.shift()!;
-    for (const next of getValidMoves(pos, piece)) {
+    for (const next of getValidMoves(pos, piece, size)) {
       const key = `${next.row},${next.col}`;
       if (visited.has(key)) continue;
       visited.add(key);

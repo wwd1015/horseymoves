@@ -8,25 +8,26 @@ export interface GeneratedPuzzle {
   difficulty: number;
 }
 
-function randomPos(): Position {
+function randomPos(size: number): Position {
   return {
-    row: Math.floor(Math.random() * BOARD_SIZE),
-    col: Math.floor(Math.random() * BOARD_SIZE),
+    row: Math.floor(Math.random() * size),
+    col: Math.floor(Math.random() * size),
   };
 }
 
 function generatePuzzleOfDifficulty(
   difficulty: number,
   piece: PieceType,
+  size: number,
   maxAttempts = 80,
 ): GeneratedPuzzle | null {
   for (let i = 0; i < maxAttempts; i++) {
-    const start = randomPos();
+    const start = randomPos(size);
     let current = start;
 
     // Walk random valid moves to find a target at desired distance
     for (let step = 0; step < difficulty; step++) {
-      const moves = getValidMoves(current, piece);
+      const moves = getValidMoves(current, piece, size);
       if (moves.length === 0) break;
       current = moves[Math.floor(Math.random() * moves.length)];
     }
@@ -35,7 +36,7 @@ function generatePuzzleOfDifficulty(
     if (start.row === target.row && start.col === target.col) continue;
 
     // Verify shortest path is exactly the desired difficulty
-    const path = findShortestPath(start, target, piece);
+    const path = findShortestPath(start, target, piece, size);
     if (path.length - 1 === difficulty) {
       return { start, target, difficulty };
     }
@@ -54,14 +55,14 @@ function maxDifficulty(piece: PieceType): number {
   }
 }
 
-export function generatePuzzleSet(count: number, piece: PieceType): GeneratedPuzzle[] {
+export function generatePuzzleSet(count: number, piece: PieceType, size: number = BOARD_SIZE): GeneratedPuzzle[] {
   const puzzles: GeneratedPuzzle[] = [];
   const maxDiff = maxDifficulty(piece);
   let difficulty = 1;
   let countAtDifficulty = 0;
 
   while (puzzles.length < count) {
-    const puzzle = generatePuzzleOfDifficulty(difficulty, piece);
+    const puzzle = generatePuzzleOfDifficulty(difficulty, piece, size);
     if (puzzle) {
       puzzles.push(puzzle);
       countAtDifficulty++;

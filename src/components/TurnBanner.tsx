@@ -1,5 +1,5 @@
 import { Group, Rect, Text } from 'react-konva';
-import { AVATARS, COLORS } from '../constants';
+import { AVATARS } from '../constants';
 import type { Player } from '../state/gameState';
 
 interface TurnBannerProps {

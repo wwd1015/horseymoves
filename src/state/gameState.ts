@@ -1,7 +1,10 @@
 import type { Position, PieceType } from '../logic/pieces';
 import { PIECE_ORDER, UNLOCK_COOKIES, UNLOCK_PUZZLES } from '../logic/pieces';
 
-export type GameMode = 'menu' | 'player-select' | 'puzzle' | 'sandbox';
+// Screens the app can show. `mode` is really "which screen" (kept the field name
+// `mode` to avoid churn). home = hub, setup = solo character/mode picker,
+// puzzle/sandbox = solo play, duo-setup/battle = the two-player Treat Race.
+export type GameMode = 'home' | 'setup' | 'lesson' | 'puzzle' | 'sandbox' | 'duo-setup' | 'battle';
 export type PlayerMode = 'solo' | 'duo';
 
 export interface Player {
@@ -32,7 +35,7 @@ export interface GameState {
 }
 
 export const INITIAL_STATE: GameState = {
-  mode: 'menu',
+  mode: 'home',
   playerMode: 'solo',
   players: [],
   currentPlayerIndex: 0,
@@ -64,10 +67,11 @@ export function loadProgress(): SavedProgress {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
-      // Ensure knight is always unlocked
+      // Ensure knight is always unlocked and deduplicate
       if (!parsed.unlockedPieces?.includes('knight')) {
         parsed.unlockedPieces = ['knight', ...(parsed.unlockedPieces || [])];
       }
+      parsed.unlockedPieces = [...new Set(parsed.unlockedPieces)];
       return parsed;
     }
   } catch { /* ignore */ }

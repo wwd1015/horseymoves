@@ -15,7 +15,7 @@ const SPARKLE_COLORS = ['#FFD700', '#FF6B6B', '#A8E6CF', '#7EC8E3', '#DCD3FF', '
 export function UnlockCelebration({ piece, stageWidth, stageHeight, onComplete }: UnlockCelebrationProps) {
   const [scale, setScale] = useState(0);
   const [sparkles, setSparkles] = useState<{ x: number; y: number; r: number; color: string; angle: number }[]>([]);
-  const { emoji, name } = PIECE_INFO[piece];
+  const { emoji } = PIECE_INFO[piece];
 
   useEffect(() => {
     // Generate sparkles in a ring

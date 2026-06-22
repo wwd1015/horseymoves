@@ -1,5 +1,6 @@
-import { Group, Text } from 'react-konva';
+import { Group, Text, Circle } from 'react-konva';
 import { PET_STAGES } from '../constants';
+import { PALETTE } from '../theme';
 import { useEffect, useState, useRef } from 'react';
 import Konva from 'konva';
 
@@ -56,6 +57,9 @@ export function Pet({ stage, x, y, wiggle = false }: PetProps) {
 
   return (
     <Group ref={groupRef} x={x} y={y} scaleX={scale} scaleY={scale} offsetX={25} offsetY={25}>
+      {/* Soft cushion so the pet reads as a companion, not a stray dot */}
+      <Circle x={25} y={30} radius={34} fill="#FFFFFF" opacity={0.75}
+        shadowColor={PALETTE.cardShadow} shadowBlur={12} shadowOffsetY={3} listening={false} />
       <Text
         text={emoji}
         fontSize={50}

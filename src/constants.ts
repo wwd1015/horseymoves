@@ -3,18 +3,22 @@ export const BOARD_SIZE = 8;
 export const SQUARE_SIZE = 75; // px — large enough for small fingers
 export const BOARD_PX = BOARD_SIZE * SQUARE_SIZE;
 
-// Kid-friendly color palette
+// Kid-friendly color palette.
+// Back-compat shim: the real source of truth is src/theme.ts (DESIGN.md §2).
+// Existing components read COLORS.* and get the warm storybook palette for free.
+import { PALETTE } from './theme';
+
 export const COLORS = {
-  lightSquare: '#FFF3B0', // warm cream yellow
-  darkSquare: '#7EC8E3',  // soft sky blue
-  validMove: '#A8E6CF',   // mint green
-  invalidMove: '#FF8B94', // soft coral
-  sparkle: '#FFD700',     // gold
-  star: '#FF6B6B',        // friendly red
-  background: '#F0E6FF',  // lavender
-  player1: '#FF9AA2',     // pink
-  player2: '#B5EAD7',     // mint
-  textDark: '#4A4A4A',
+  lightSquare: PALETTE.lightSquare, // honey
+  darkSquare: PALETTE.darkSquare,   // caramel
+  validMove: PALETTE.legalMove,     // mint
+  invalidMove: '#FF9AA2',           // soft coral
+  sparkle: PALETTE.sparkle,         // gold
+  star: PALETTE.primary,            // rose
+  background: PALETTE.gameGradient[0], // warm cream
+  player1: PALETTE.player1,
+  player2: PALETTE.player2,
+  textDark: PALETTE.ink,
 };
 
 // Player avatars (emoji-based for MVP)

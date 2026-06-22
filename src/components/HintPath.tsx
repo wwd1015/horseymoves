@@ -1,15 +1,17 @@
 import { Circle, Group } from 'react-konva';
 import type { Position } from '../logic/pieces';
-import { SQUARE_SIZE, COLORS } from '../constants';
+import type { Zone } from '../layout';
+import { squareCenter } from '../layout';
+import { PALETTE } from '../theme';
 import { useEffect, useState } from 'react';
 
 interface HintPathProps {
   path: Position[];
-  offsetX: number;
-  offsetY: number;
+  board: Zone;
+  square: number;
 }
 
-export function HintPath({ path, offsetX, offsetY }: HintPathProps) {
+export function HintPath({ path, board, square }: HintPathProps) {
   const [opacity, setOpacity] = useState(0);
 
   useEffect(() => {
@@ -17,29 +19,32 @@ export function HintPath({ path, offsetX, offsetY }: HintPathProps) {
     const start = performance.now();
     const animate = (now: number) => {
       const t = (now - start) / 400;
-      setOpacity(Math.min(t, 0.6));
+      setOpacity(Math.min(t, 0.7));
       frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  // Skip first position (knight is there) and last (star is there)
+  // Skip first (piece is there) and last (star is there)
   const dots = path.slice(1, -1);
 
   return (
-    <Group opacity={opacity}>
-      {dots.map((pos, i) => (
-        <Circle
-          key={i}
-          x={offsetX + pos.col * SQUARE_SIZE + SQUARE_SIZE / 2}
-          y={offsetY + pos.row * SQUARE_SIZE + SQUARE_SIZE / 2}
-          radius={8}
-          fill={COLORS.sparkle}
-          shadowColor={COLORS.sparkle}
-          shadowBlur={6}
-        />
-      ))}
+    <Group opacity={opacity} listening={false}>
+      {dots.map((pos, i) => {
+        const c = squareCenter(board, square, pos.row, pos.col);
+        return (
+          <Circle
+            key={i}
+            x={c.x}
+            y={c.y}
+            radius={square * 0.12}
+            fill={PALETTE.sparkle}
+            shadowColor={PALETTE.sparkle}
+            shadowBlur={8}
+          />
+        );
+      })}
     </Group>
   );
 }

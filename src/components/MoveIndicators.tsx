@@ -1,20 +1,22 @@
 import { Circle, Group } from 'react-konva';
 import type { Position } from '../logic/pieces';
-import { SQUARE_SIZE, COLORS } from '../constants';
+import type { Zone } from '../layout';
+import { squareCenter } from '../layout';
+import { PALETTE } from '../theme';
 import { useEffect, useState } from 'react';
 
 interface MoveIndicatorsProps {
   validMoves: Position[];
-  offsetX: number;
-  offsetY: number;
+  board: Zone;
+  square: number;
 }
 
-export function MoveIndicators({ validMoves, offsetX, offsetY }: MoveIndicatorsProps) {
-  const [pulse, setPulse] = useState(0);
+export function MoveIndicators({ validMoves, board, square }: MoveIndicatorsProps) {
+  const [pulse, setPulse] = useState(0.7);
 
   useEffect(() => {
     let frame: number;
-    let start = performance.now();
+    const start = performance.now();
     const animate = (now: number) => {
       setPulse(Math.sin((now - start) / 300) * 0.3 + 0.7);
       frame = requestAnimationFrame(animate);
@@ -24,20 +26,25 @@ export function MoveIndicators({ validMoves, offsetX, offsetY }: MoveIndicatorsP
   }, []);
 
   return (
-    <Group>
-      {validMoves.map((pos) => (
-        <Circle
-          key={`${pos.row}-${pos.col}`}
-          x={offsetX + pos.col * SQUARE_SIZE + SQUARE_SIZE / 2}
-          y={offsetY + pos.row * SQUARE_SIZE + SQUARE_SIZE / 2}
-          radius={SQUARE_SIZE * 0.3 * pulse}
-          fill={COLORS.validMove}
-          opacity={0.7}
-          shadowColor={COLORS.sparkle}
-          shadowBlur={10}
-          shadowOpacity={0.5}
-        />
-      ))}
+    <Group listening={false}>
+      {validMoves.map((pos, i) => {
+        const c = squareCenter(board, square, pos.row, pos.col);
+        // Stagger the shimmer so legal squares ripple outward (DESIGN.md §4).
+        const stagger = Math.sin((i * 0.6) + pulse * 3) * 0.12 + 1;
+        return (
+          <Circle
+            key={`${pos.row}-${pos.col}`}
+            x={c.x}
+            y={c.y}
+            radius={square * 0.26 * pulse * stagger}
+            fill={PALETTE.legalMove}
+            opacity={0.62}
+            shadowColor={PALETTE.legalMove}
+            shadowBlur={12}
+            shadowOpacity={0.5}
+          />
+        );
+      })}
     </Group>
   );
 }

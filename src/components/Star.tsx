@@ -1,15 +1,17 @@
-import { Text, Group } from 'react-konva';
-import { SQUARE_SIZE } from '../constants';
+import { Text, Group, Circle } from 'react-konva';
 import type { Position } from '../logic/pieces';
+import type { Zone } from '../layout';
+import { squareCenter } from '../layout';
+import { PALETTE } from '../theme';
 import { useEffect, useState } from 'react';
 
 interface StarProps {
   pos: Position;
-  offsetX: number;
-  offsetY: number;
+  board: Zone;
+  square: number;
 }
 
-export function Star({ pos, offsetX, offsetY }: StarProps) {
+export function Star({ pos, board, square }: StarProps) {
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
@@ -24,16 +26,17 @@ export function Star({ pos, offsetX, offsetY }: StarProps) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const cx = offsetX + pos.col * SQUARE_SIZE + SQUARE_SIZE / 2;
-  const cy = offsetY + pos.row * SQUARE_SIZE + SQUARE_SIZE / 2;
+  const c = squareCenter(board, square, pos.row, pos.col);
 
   return (
-    <Group x={cx} y={cy} scaleX={scale} scaleY={scale}>
+    <Group x={c.x} y={c.y} scaleX={scale} scaleY={scale} listening={false}>
+      {/* Soft glow halo under the star */}
+      <Circle radius={square * 0.34} fill={PALETTE.targetGlow} opacity={0.28} />
       <Text
         text="⭐"
-        fontSize={SQUARE_SIZE * 0.55}
-        offsetX={SQUARE_SIZE * 0.27}
-        offsetY={SQUARE_SIZE * 0.27}
+        fontSize={square * 0.55}
+        offsetX={square * 0.27}
+        offsetY={square * 0.27}
         listening={false}
       />
     </Group>
